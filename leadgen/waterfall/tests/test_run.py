@@ -120,6 +120,7 @@ def test_end_to_end(tmp):
     pd.DataFrame(rows).to_csv(csv, index=False, encoding="utf-8-sig")
     c = yaml.safe_load((HERE / "config.yaml").read_text(encoding="utf-8"))
     off = ("overture", "osm", "ct_registry", "ct_principals", "email_patterns", "twilio_cache")
+    c.pop("input_lists", None)  # the test's own synthetic file only, never the real lead lists
     c.update(input_csv=str(csv), db_file="e2e_test.db", export_dir="e2e_exports", rounds=2, processes=2, low_priority=True,
              sources={k: k in off for k in c["sources"]})
     conf = tmp / "c.yaml"
@@ -213,7 +214,7 @@ def test_menu(tmp):
     import menu
     base = yaml.safe_load((HERE / "config.yaml").read_text(encoding="utf-8"))
     base["input_csv"] = str(tmp / "none.csv")
-    answers = iter(["2", "8", "4", "6", "2", "n", "CT", "50", "12", "", "y"])
+    answers = iter(["2", "8", "4", "6", "2", "n", "CT", "y", "y", "50", "12", "", "y"])
     real_input, real_stdin = builtins.input, sys.stdin
 
     class Tty:
@@ -238,6 +239,47 @@ def test_menu(tmp):
     check(cfg2["processes"] == 2 and cfg2["sources"]["news_jobs"] is False, "no terminal: last saved settings are reused")
 
 
+def test_priority_and_lists(tmp):
+    from core.seeds import load_leads, load_seeds
+    from run_waterfall import run_lead
+    from sources.base import Ctx
+    from sources.nppes import Nppes
+    def mk(prefix, kinds, col):
+        rows = []
+        for k, kind in enumerate(kinds):
+            for i in range(3):
+                rows.append({"lead_id": "%s%d%d" % (prefix, k, i), "name": "%s %s %d" % (prefix, kind, i), "street": "1 A St", "city": "Hartford",
+                             "state": "CT", "zip": "06103", "county": "X", col: kind, "tier": str(5 - i), "priority": str(i)})
+        return pd.DataFrame(rows)
+    mk("M", ["dental", "laboratory"], "facility_type").assign(facility_type=lambda d: d["facility_type"]).to_csv(tmp / "m.csv", index=False, encoding="utf-8-sig")
+    o = mk("O", ["law", "child_care"], "industry")
+    o["facility_type"] = ""
+    o.to_csv(tmp / "o.csv", index=False, encoding="utf-8-sig")
+    cfg = {"input_lists": [{"name": "medical", "path": str(tmp / "m.csv"), "medical": True},
+                           {"name": "other_industries", "path": str(tmp / "o.csv"), "medical": False}],
+           "industry_priority": ["child_care", "dental", "law", "laboratory"], "lead_filter": {}}
+    d = load_leads(cfg, tmp)
+    check(list(dict.fromkeys(d["facility_type"])) == ["child_care", "dental", "law", "laboratory"], "leads sorted by industry priority across both lists")
+    check(list(d[d["facility_type"] == "dental"]["lead_id"]) == ["M02", "M01", "M00"], "inside an industry: higher priority first")
+    cfg["lead_filter"] = {"limit": 4}
+    d = load_leads(cfg, tmp)
+    check(len(d) == 4 and d["facility_type"].nunique() == 4, "trial limit takes one lead from each industry")
+    cfg["lead_filter"] = {}
+    cfg["input_lists"][1]["enabled"] = False
+    check(set(load_leads(cfg, tmp)["industry_group"]) == {"medical"}, "a list can be switched off")
+    db = DB(tmp / "p.db")
+    cfg["input_lists"][1]["enabled"] = True
+    d = load_leads(cfg, tmp)
+    load_seeds(db, d)
+    ctx = Ctx(db, None, None, {}, {}, tmp)
+    src = Nppes()
+    ctx.source_ids["nppes"] = db.source_id("nppes")
+    run_lead(ctx, [src], "O00", 1, "CT", "other_industries")
+    r = db.q("SELECT status, skip_reason FROM query_plan WHERE lead_id='O00'")
+    check(r and all(x == ("skipped", "not_applicable_industry") for x in r), "NPPES/CMS/payer are skipped for non-medical leads")
+    db.conn.close()
+
+
 def main():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
         t = Path(t)
@@ -245,6 +287,7 @@ def main():
         test_cache_race(t)
         test_http(t)
         test_menu(t)
+        test_priority_and_lists(t)
         test_website_and_promote(t)
         test_end_to_end(t)
     print("ALL OK" if all(RESULTS) else "FAILURES")

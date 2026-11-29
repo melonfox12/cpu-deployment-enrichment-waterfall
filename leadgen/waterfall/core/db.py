@@ -7,7 +7,7 @@ from pathlib import Path
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS prospects(
   lead_id TEXT PRIMARY KEY, name TEXT, street TEXT, city TEXT, state TEXT, zip TEXT,
-  county TEXT, facility_type TEXT, tier TEXT, input_json TEXT);
+  county TEXT, facility_type TEXT, tier TEXT, input_json TEXT, industry_group TEXT);
 CREATE TABLE IF NOT EXISTS seeds(
   seed_id INTEGER PRIMARY KEY AUTOINCREMENT, lead_id TEXT, attr TEXT, value TEXT, norm_value TEXT,
   origin TEXT, round INTEGER, trust TEXT,
@@ -63,6 +63,9 @@ class DB:
         self.lock = threading.RLock()
         with self.lock:
             self.conn.executescript(SCHEMA)
+            cols = [r[1] for r in self.conn.execute("PRAGMA table_info(prospects)")]
+            if "industry_group" not in cols:  # database created before the multi-list change
+                self.conn.execute("ALTER TABLE prospects ADD COLUMN industry_group TEXT")
             self.conn.commit()
 
     def exec(self, sql, args=()):

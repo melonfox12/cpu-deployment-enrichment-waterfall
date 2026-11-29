@@ -36,6 +36,47 @@ def load_prospects(path: Path, flt=None):
     return d
 
 
+def load_leads(cfg, here: Path):
+    """All enabled lead lists in one frame, sorted by industry priority (config `industry_priority`), then the list's own
+    `priority` (high first), then `tier` (1 first). Falls back to the single `input_csv` of older configs.
+    A trial limit takes the same number of leads from every industry, so a 50-lead trial covers all of them."""
+    lists = cfg.get("input_lists") or [dict(name="medical", path=cfg["input_csv"], medical=True)]
+    frames = []
+    for L in lists:
+        if L.get("enabled", True) is False:
+            continue
+        d = pd.read_csv((here / L["path"]).resolve(), dtype=str, encoding="utf-8-sig").fillna("")
+        d["industry_group"] = L.get("name", "list")
+        if not L.get("medical") and "industry" in d.columns:
+            d["facility_type"] = d["industry"]  # the industry name is this list's label
+        frames.append(d)
+    if not frames:
+        raise SystemExit("No lead list is enabled.")
+    d = pd.concat(frames, ignore_index=True).fillna("")
+    for col in ("facility_type", "tier", "county", "street", "zip", "state", "city"):  # loader needs these
+        if col not in d.columns:
+            d[col] = ""
+    d["zip"] = d["zip"].map(zip5)
+    flt = cfg.get("lead_filter") or {}
+    if flt.get("states"):
+        d = d[d["state"].isin(flt["states"])]
+    if flt.get("tiers"):
+        d = d[d["tier"].isin([str(t) for t in flt["tiers"]])]
+    order = {k: i for i, k in enumerate(cfg.get("industry_priority") or [])}
+    def num(col, missing):  # a list may lack the column entirely
+        return pd.to_numeric(d[col], errors="coerce").fillna(missing) if col in d.columns else missing
+    d = d.assign(_rank=d["facility_type"].map(lambda x: order.get(x, len(order))),
+                 _prio=num("priority", 0), _tier=num("tier", 9))
+    key = ["_rank", "_prio", "_tier"]
+    d = d.sort_values(key, ascending=[True, False, True], kind="stable")
+    if flt.get("limit"):
+        # round-robin: every industry gets its best lead before any industry gets a second one
+        d = d.assign(_pos=d.groupby("facility_type", sort=False).cumcount())
+        d = d.sort_values(["_pos"] + key, ascending=[True, True, False, True], kind="stable").head(int(flt["limit"]))
+        d = d.sort_values(key, ascending=[True, False, True], kind="stable").drop(columns="_pos")
+    return d.drop(columns=key).reset_index(drop=True)
+
+
 def seeds_for(row):
     """-> list of (attr, value, origin). Minimum input = name + city + state; everything else adds surface."""
     S = []
@@ -87,7 +128,8 @@ def load_seeds(db, df, caps=None):
     prow, srow = [], []
     for _, r in df.iterrows():
         prow.append((r["lead_id"], r["name"], r["street"], r["city"], r["state"], r["zip"], r["county"],
-                     r["facility_type"], r["tier"], json.dumps({k: v for k, v in r.items() if v}, ensure_ascii=False)))
+                     r["facility_type"], r["tier"], json.dumps({k: v for k, v in r.items() if v}, ensure_ascii=False),
+                     r.get("industry_group", "medical")))
         used = {}
         seen = set()
         for attr, val, origin in seeds_for(r):
@@ -116,6 +158,6 @@ def load_seeds(db, df, caps=None):
                     continue
             srow.append((r["lead_id"], attr, str(val).strip(), nv, origin, 0, "input"))
             counts[attr] = counts.get(attr, 0) + 1
-    db.many("INSERT OR REPLACE INTO prospects VALUES(?,?,?,?,?,?,?,?,?,?)", prow)
+    db.many("INSERT OR REPLACE INTO prospects VALUES(?,?,?,?,?,?,?,?,?,?,?)", prow)
     db.many("INSERT OR IGNORE INTO seeds(lead_id,attr,value,norm_value,origin,round,trust) VALUES(?,?,?,?,?,?,?)", srow)
     return counts, skipped

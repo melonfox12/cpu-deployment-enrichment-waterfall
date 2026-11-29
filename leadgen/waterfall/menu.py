@@ -28,7 +28,7 @@ SOURCE_INFO = [  # key, what it does, time note shown in the menu
     ("ct_licenses", "CT state licenses (CT only)", ""),
     ("parcels", "property owner / use code", ""),
     ("payer_fhir", "payer directories (Cigna, Optum, Humana)", "slow: ~1.5-2 h, runs beside the others"),
-    ("domain_tools", "RDAP, DNS mail provider, crt.sh, Wayback", "slow: ~1.5 h, runs beside the others"),
+    ("domain_tools", "RDAP, DNS mail provider, crt.sh, Wayback", "slow: about {crt_h} h (crt.sh 5/min), runs beside the others"),
     ("news_jobs", "GDELT news + job boards", "SLOW: about {gdelt_h} h for this lead count (1 request / 5 s)"),
     ("email_patterns", "email format guesses (no network)", ""),
     ("twilio_cache", "line types from the cache (no network)", ""),
@@ -102,8 +102,8 @@ def ask_yes(prompt, default=True):
 def lead_count(cfg, here):
     try:
         sys.path.insert(0, str(here))
-        from core.seeds import load_prospects
-        return len(load_prospects((here / cfg["input_csv"]).resolve(), cfg.get("lead_filter")))
+        from core.seeds import load_leads
+        return len(load_leads(cfg, here))
     except Exception:
         return 0
 
@@ -117,6 +117,7 @@ def describe(cfg, n_leads):
             f"  low priority              {'yes' if cfg.get('low_priority') else 'no'}",
             f"  leads                     {n_leads if n_leads else '?'}"
             f"  (states: {', '.join(cfg['lead_filter'].get('states') or []) or 'all'}, limit: {cfg['lead_filter'].get('limit') or 'none'})",
+            f"  lead lists                {', '.join(L['name'] for L in cfg.get('input_lists') or [] if L.get('enabled', True)) or 'input_csv'}",
             f"  sources on                {len(on)} of {len(cfg['sources'])}"
             + ("" if cfg["sources"].get("news_jobs") else "   (GDELT news/jobs OFF)")]
 
@@ -143,6 +144,10 @@ def configure(base, here: Path):
                 cfg["sources"].update(v)
             elif k == "lead_filter":
                 cfg["lead_filter"].update(v)
+            elif k == "lists_enabled":
+                for L in cfg.get("input_lists") or []:
+                    if L["name"] in v:
+                        L["enabled"] = v[L["name"]]
             else:
                 cfg[k] = v
 
@@ -196,16 +201,40 @@ def configure(base, here: Path):
     print("\n-- Which leads --")
     st = ask("States (CT, MA, or both)", ",".join(cfg["lead_filter"].get("states") or []) or "both").upper().replace(" ", "")
     cfg["lead_filter"]["states"] = [] if st in ("BOTH", "ALL", "") else [s for s in st.split(",") if s in ("CT", "MA")]
-    cfg["lead_filter"]["limit"] = ask_int("Only the first N leads (0 = all; use a small number for a trial run)",
+    for L in cfg.get("input_lists") or []:
+        try:
+            import pandas as pd
+            n_rows = len(pd.read_csv((here / L["path"]).resolve(), usecols=[0], dtype=str, encoding="utf-8-sig"))
+        except Exception:
+            n_rows = 0
+        L["enabled"] = ask_yes(f"Include the '{L['name']}' list ({n_rows:,} leads)?", L.get("enabled", True))
+    if cfg.get("input_lists") and not any(L.get("enabled", True) for L in cfg["input_lists"]):
+        raise SystemExit("No lead list selected. Nothing was started.")
+    cfg["lead_filter"]["limit"] = ask_int("Only N leads, spread across industries (0 = all; a small number = trial run)",
                                           int(cfg["lead_filter"].get("limit") or 0), 0, 100000)
     n_leads = lead_count(cfg, here)
-    gdelt_h = round(n_leads * 1.92 * 5 / 3600, 1) if n_leads else "?"
+    full = copy.deepcopy(cfg)
+    full["lead_filter"]["limit"] = 0
+    try:
+        sys.path.insert(0, str(here))
+        from core.seeds import load_leads
+        counts = load_leads(full, here)["facility_type"].value_counts(sort=False)
+        order = list(dict.fromkeys(load_leads(full, here)["facility_type"]))
+        print("\nEnrichment order (first to last): " + ", ".join(f"{k} {int(counts[k])}" for k in order))
+        if not ask_yes("Keep this order?", True):
+            want = [x.strip() for x in ask("Industries in the order you want, comma-separated (any you leave out go last)", ",".join(order)).split(",") if x.strip()]
+            cfg["industry_priority"] = want + [k for k in order if k not in want]
+            n_leads = lead_count(cfg, here)
+    except Exception:
+        pass
+    gdelt_h = round(n_leads * 2.0 * 5 / 3600, 1) if n_leads else "?"   # about 2 GDELT queries per lead
+    crt_h = round(n_leads * 0.22 * 12 / 3600, 1) if n_leads else "?"   # about 0.22 unverified domains per lead
 
     print("\n-- Sources --")
     while True:
         for i, (k, desc, note) in enumerate(SOURCE_INFO, 1):
             mark = "x" if cfg["sources"].get(k) else " "
-            print(f"  {i:>2} [{mark}] {k:<15} {desc}" + (f"   <- {note.format(gdelt_h=gdelt_h)}" if note else ""))
+            print(f"  {i:>2} [{mark}] {k:<15} {desc}" + (f"   <- {note.format(gdelt_h=gdelt_h, crt_h=crt_h)}" if note else ""))
         v = ask("Numbers to switch on/off (e.g. 12 or 10,11), Enter to continue", "")
         if not v:
             break
@@ -228,6 +257,8 @@ def configure(base, here: Path):
     over = {k: cfg[k] for k in ("processes", "workers", "slow_workers", "browser_tabs", "rounds", "low_priority")}
     over["lead_filter"] = {"states": cfg["lead_filter"]["states"], "limit": cfg["lead_filter"]["limit"]}
     over["sources"] = dict(cfg["sources"])
+    over["industry_priority"] = cfg.get("industry_priority", [])
+    over["lists_enabled"] = {L["name"]: L.get("enabled", True) for L in cfg.get("input_lists") or []}
     return _finish(cfg, data, last_file, db, fresh, over)
 
 

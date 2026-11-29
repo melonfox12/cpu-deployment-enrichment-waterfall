@@ -14,6 +14,7 @@ ENDPOINTS = {"cigna": "https://fhir.cigna.com/ProviderDirectory/v1/",
 
 
 class PayerFhir(Source):
+    medical_only = True
     name, kind, accepts = "payer_fhir", "api", ("npi", "business_name")
 
     def query(self, ctx, lead_id, seed):

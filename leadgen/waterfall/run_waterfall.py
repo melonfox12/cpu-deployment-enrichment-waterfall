@@ -31,7 +31,7 @@ from core.cache import Cache
 from core.db import DB
 from core.http import Http
 from core.normalize import domain_norm, PERSONAL_DOMAINS
-from core.seeds import load_prospects, load_seeds
+from core.seeds import load_leads, load_seeds
 from sources.base import Ctx, Skip
 
 STRONG, WEAK = 80, 35
@@ -72,7 +72,7 @@ def plan(ctx, lead_id, seed_id, sid, status, reason, fid, rnd):
     ctx.db.exec("INSERT OR REPLACE INTO query_plan VALUES(?,?,?,?,?,?,?)", (lead_id, seed_id, sid, status, reason, fid, rnd))
 
 
-def run_lead(ctx, srcs, lead_id, rnd, state):
+def run_lead(ctx, srcs, lead_id, rnd, state, group="medical"):
     """Every applicable source x every seed value of one lead. One bad seed never stops the run."""
     done = ctx.db.done_set(lead_id)
     handled = {}  # (source, normalized value) -> fetch_id, for sources that treat website/domain/email_domain alike
@@ -87,6 +87,9 @@ def run_lead(ctx, srcs, lead_id, rnd, state):
                 continue
             if not src.applicable(state):
                 plan(ctx, lead_id, seed_id, sid, "skipped", "not_applicable_state", None, rnd)
+                continue
+            if src.medical_only and group != "medical":
+                plan(ctx, lead_id, seed_id, sid, "skipped", "not_applicable_industry", None, rnd)
                 continue
             key = (src.name, norm)
             if src.dedupe_norm and key in handled:
@@ -112,17 +115,17 @@ def run_lane(ctx, srcs, leads, rnd, workers, label, every, events, wait_for_fast
         return
     t0, finished = time.time(), 0
 
-    def task(lid, st):
+    def task(lid, st, grp):
         if wait_for_fast:
             while not events[lid].wait(1.0):
                 if STOP["flag"]:
                     return
-        run_lead(ctx, srcs, lid, rnd, st)
+        run_lead(ctx, srcs, lid, rnd, st, grp)
         if not wait_for_fast:
             events[lid].set()
 
     with ThreadPoolExecutor(workers) as ex:
-        futs = [ex.submit(task, lid, st) for lid, st in leads]
+        futs = [ex.submit(task, lid, st, grp) for lid, st, grp in leads]  # submitted in priority order
         for f in as_completed(futs):
             try:
                 f.result()
@@ -192,7 +195,7 @@ def main():
                 max_concurrent=cfg.get("max_concurrent_per_host", 4))
     raw = (HERE / cfg["raw_cache_dir"]).resolve()
     line_types = load_line_types(raw / "twilio_cache.csv")
-    df = load_prospects((HERE / cfg["input_csv"]).resolve(), cfg.get("lead_filter"))
+    df = load_leads(cfg, HERE)
     if nshards > 1:
         df = df[[zlib.crc32(str(l).encode()) % nshards == shard for l in df["lead_id"]]]
     counts, skipped = load_seeds(db, df, cfg["caps_per_lead_per_round"])
@@ -215,12 +218,14 @@ def main():
     stop = lambda *_: STOP.update(flag=True)  # Ctrl+C / kill: finish current items, then save and exit
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)
-    leads = [(r["lead_id"], r["state"]) for _, r in df.iterrows()]
+    leads = [(r["lead_id"], r["state"], r.get("industry_group", "medical")) for _, r in df.iterrows()]
+    mix = df["facility_type"].value_counts().reindex(list(dict.fromkeys(df["facility_type"]))).to_dict()
+    log("priority order (first to last): " + ", ".join(f"{k} {v}" for k, v in mix.items()))
     every = max(1, cfg["batch_size"])
     try:
         for rnd in range(1, cfg["rounds"] + 1):
             log(f"=== round {rnd} ===")
-            events = {lid: threading.Event() for lid, _ in leads}
+            events = {lid: threading.Event() for lid, _, _ in leads}
             if not fast:
                 for e in events.values():
                     e.set()
@@ -233,7 +238,7 @@ def main():
                 t.join()
             if STOP["flag"]:
                 raise KeyboardInterrupt
-            added = promote(ctx, [l for l, _ in leads], rnd, cfg["caps_per_lead_per_round"])
+            added = promote(ctx, [l[0] for l in leads], rnd, cfg["caps_per_lead_per_round"])
             log(f"round {rnd}: {added} new linked seeds")
             if not added:
                 break

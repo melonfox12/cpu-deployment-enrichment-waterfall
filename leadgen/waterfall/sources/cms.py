@@ -13,6 +13,7 @@ def cond(prop, value, op="="):
 
 
 class CmsClinicians(Source):
+    medical_only = True
     name, kind, base_url = "cms_clinicians", "api", URL
     accepts = ("npi", "phone", "street", "business_name")
 

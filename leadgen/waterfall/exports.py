@@ -15,7 +15,7 @@ def export_all(db, out: Path):
     out.mkdir(parents=True, exist_ok=True)
     c = db.conn
     ev = pd.read_sql_query(
-        "SELECT f.lead_id, p.name AS business, s.name AS source, s.kind AS source_kind, f.url, f.matched_seeds, f.attr, "
+        "SELECT f.lead_id, p.name AS business, p.facility_type AS industry, p.industry_group AS lead_list, s.name AS source, s.kind AS source_kind, f.url, f.matched_seeds, f.attr, "
         "f.value, f.norm_value, f.match_strength, f.block_bonus, f.phone_hint, f.line_type, f.context, f.finding_id, "
         "fe.fetched_at FROM findings f JOIN sources s USING(source_id) LEFT JOIN prospects p USING(lead_id) "
         "LEFT JOIN fetches fe ON fe.fetch_id=f.fetch_id", c)

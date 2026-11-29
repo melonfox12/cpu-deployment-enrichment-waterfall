@@ -7,12 +7,12 @@ import yaml
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from core.db import DB
-from core.seeds import load_prospects, load_seeds
+from core.seeds import load_leads, load_seeds
 
 
 def main():
     cfg = yaml.safe_load((HERE / "config.yaml").read_text(encoding="utf-8"))
-    df = load_prospects((HERE / cfg["input_csv"]).resolve(), cfg.get("lead_filter"))
+    df = load_leads(cfg, HERE)
     db = DB(HERE / "data" / "seedcheck.db")
     db.exec("DELETE FROM seeds")
     counts, skipped = load_seeds(db, df, cfg["caps_per_lead_per_round"])

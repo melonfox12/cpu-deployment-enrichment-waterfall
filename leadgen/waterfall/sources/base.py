@@ -24,6 +24,7 @@ class Source:
     needs_key = 0
     accepts = ()
     states = None  # e.g. {"CT"} to limit to a state
+    medical_only = False  # True: only meaningful for medical/dental practices (health registries, payer directories)
     dedupe_norm = False  # True: seeds of different attrs with the same normalized value (website/domain) run once per lead
 
     def warm(self, ctx):

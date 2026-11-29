@@ -8,6 +8,7 @@ URL = "https://npiregistry.cms.hhs.gov/api/"
 
 
 class Nppes(Source):
+    medical_only = True
     name, kind, base_url, accepts = "nppes", "api", URL, ("npi", "business_name", "alias")
 
     def query(self, ctx, lead_id, seed):

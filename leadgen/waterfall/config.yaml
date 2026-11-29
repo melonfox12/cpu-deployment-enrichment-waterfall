@@ -1,5 +1,33 @@
 # Waterfall evidence collector settings. Run: python run_waterfall.py
-input_csv: ../data/FINAL_hartford_hampden_medical_leads.csv   # read-only
+input_lists:                                                  # read-only; all enabled lists run together in one run
+  - name: medical
+    path: ../data/FINAL_hartford_hampden_medical_leads.csv
+    medical: true                                             # NPPES, CMS and payer directories only run for medical leads
+  - name: other_industries
+    path: ../other_industries/data/FINAL_other_industries_all.csv
+    medical: false
+industry_priority:                                            # first = enriched first. Industries not listed go last.
+  - dental
+  - urgent_care
+  - surgery_center
+  - imaging
+  - physical_therapy
+  - specialist
+  - primary_care
+  - chiropractic
+  - optometry_eye
+  - podiatry
+  - audiology
+  - laboratory
+  - other_medical
+  - child_care
+  - law
+  - property_management
+  - insurance
+  - accounting_tax
+  - veterinary
+  - pet_care
+  - fitness
 raw_cache_dir: ../data/raw_cache                              # read-only
 rounds: 3
 processes: 4                   # shards for run_parallel.py (one per vCPU is a good start; 1 = single process)
