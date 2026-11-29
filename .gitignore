@@ -1,0 +1,12 @@
+# Old pipeline scripts with hard-coded Twilio credentials (reference copies only; the waterfall never imports them)
+leadgen/existing_scripts/
+
+# Local run output and environment
+leadgen/waterfall/data/*.db*
+leadgen/waterfall/data/run_config.yaml
+leadgen/waterfall/data/last_settings.json
+leadgen/waterfall/logs/
+.venv/
+__pycache__/
+*.pyc
+.env

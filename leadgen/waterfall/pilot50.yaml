@@ -1,0 +1,51 @@
+# Waterfall evidence collector settings. Run: python run_waterfall.py
+input_csv: ../data/FINAL_hartford_hampden_medical_leads.csv   # read-only
+raw_cache_dir: ../data/raw_cache                              # read-only
+rounds: 2
+db_file: pilot50.db
+export_dir: pilot50_exports
+batch_size: 100
+workers: 16
+browser_tabs: 12
+lead_filter:            # pilot controls; empty = all leads
+  limit: 50             # 0 = no limit
+  states: []            # e.g. [CT, MA]
+  tiers: []
+caps_per_lead_per_round:
+  phone: 8
+  email: 6
+  domain: 4
+  person_name: 12
+  business_name: 4
+rate_limits_seconds_per_host:   # minimum gap between requests to one host
+  default: 1.0
+  rdap.org: 1.0
+  crt.sh: 12.0                  # <= 5 per minute
+  web.archive.org: 3.0          # <= 20 per minute
+  nominatim.openstreetmap.org: 1.0
+  api.gdeltproject.org: 5.0     # GDELT asks for <= 1 request per 5 s
+  news.google.com: 2.0
+  data.ct.gov: 0.3
+  data.cms.gov: 0.3
+  fhir.cigna.com: 1.0
+  flex.optum.com: 1.0
+  fhir.humana.com: 1.0
+  npiregistry.cms.hhs.gov: 0.3
+sources:                        # priority order; false = off
+  website: true
+  nppes: true
+  cms_clinicians: true
+  overture: true
+  osm: true
+  ct_registry: true
+  ct_principals: true
+  ct_licenses: true
+  parcels: true
+  payer_fhir: true
+  domain_tools: true
+  news_jobs: true
+  email_patterns: true
+  twilio_cache: true
+first_run_caps:                 # owner-agreed limits for the first run
+  payer_fhir_only_if: [npi, phone]
+  crt_wayback_only_for: unverified_domains

@@ -1,0 +1,44 @@
+# Waterfall evidence collector settings. Run: python run_waterfall.py
+input_csv: ../data/FINAL_hartford_hampden_medical_leads.csv   # read-only
+raw_cache_dir: ../data/raw_cache                              # read-only
+rounds: 1
+db_file: pilot_gov.db
+export_dir: pilot_gov_exports
+batch_size: 100
+workers: 16
+browser_tabs: 12
+lead_filter:            # pilot controls; empty = all leads
+  limit: 20             # 0 = no limit
+  states: []            # e.g. [CT, MA]
+  tiers: []
+caps_per_lead_per_round:
+  phone: 8
+  email: 6
+  domain: 4
+  person_name: 12
+  business_name: 4
+rate_limits_seconds_per_host:   # minimum gap between requests to one host
+  default: 1.0
+  rdap.org: 1.0
+  crt.sh: 12.0                  # <= 5 per minute
+  web.archive.org: 3.0          # <= 20 per minute
+  nominatim.openstreetmap.org: 1.0
+  npiregistry.cms.hhs.gov: 0.3
+sources:                        # priority order; false = off
+  website: false
+  nppes: true
+  cms_clinicians: false
+  overture: false
+  osm: false
+  ct_registry: true
+  ct_principals: true
+  ct_licenses: false
+  parcels: false
+  payer_fhir: false
+  domain_tools: false
+  news_jobs: false
+  email_patterns: false
+  twilio_cache: true
+first_run_caps:                 # owner-agreed limits for the first run
+  payer_fhir_only_if: [npi, phone]
+  crt_wayback_only_for: unverified_domains

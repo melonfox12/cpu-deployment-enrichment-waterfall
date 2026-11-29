@@ -1,0 +1,11 @@
+requests==2.33.1
+beautifulsoup4==4.15.0
+lxml==6.2.0
+pandas==3.1.0
+dnspython==2.9.2
+playwright==1.64.0
+PyYAML==6.0.3
+pypdf==7.2.0
+tqdm==4.70.1
+rapidfuzz==3.14.6
+duckdb==2.0.0
