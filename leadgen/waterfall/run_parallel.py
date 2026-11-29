@@ -1,7 +1,7 @@
 """Run the waterfall as several processes on one machine. Run: python run_parallel.py   (no flags)
 
 It first asks for the run settings in the terminal (menu.py): processes, threads, Chromium tabs, rounds, states, a trial-run
-lead limit, which sources are on (including GDELT news), and resume vs fresh start. With no terminal attached it uses the
+lead limit, which sources are on, and resume vs fresh start. With no terminal attached it uses the
 last saved settings; WF_CONFIG=<file> skips the menu. `processes` sets how many shards (suggested: CPUs, at most 8). Each shard is a normal
 run_waterfall.py process with WF_SHARD=i/N: it takes the leads whose crc32(lead_id) % N == i, shares the SQLite file
 (WAL) and the response cache with the others, and multiplies every per-host delay by N so the combined request rate

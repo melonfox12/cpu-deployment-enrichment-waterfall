@@ -201,6 +201,15 @@ def test_website_and_promote(tmp):
     check(n_dup == 1, "website seed and domain seed with the same domain crawl once (%d duplicate marked)" % n_dup)
     spm = db.q("SELECT COUNT(*) FROM page_seed_matches WHERE lead_id='W1' AND match_points>0")[0][0]
     check(spm >= 2, "page_seed_matches rows written (%d)" % spm)
+    from sources.job_boards import JobBoards
+    jb = JobBoards()
+    ctx.source_ids["job_boards"] = db.source_id("job_boards")
+    pages["https://boards-api.greenhouse.io/v1/boards/examplepractice/jobs"] = '{"jobs": [{"title": "Front Desk Coordinator"}]}'
+    run_lead(ctx, [jb], "W1", 1, "CT")
+    sig = db.q("SELECT value FROM findings WHERE lead_id='W1' AND attr='signal' AND value LIKE 'opening%'")
+    plans = db.q("SELECT status, COALESCE(skip_reason,'') FROM query_plan q JOIN sources s USING(source_id) WHERE s.name='job_boards'")
+    check(len(sig) == 1 and sorted(plans) == [("done", ""), ("skipped", "duplicate_value")],
+          "job board linked from the site is read once per lead (%d openings, plans %s)" % (len(sig), sorted(plans)))
     added = promote(ctx, ["W1"], 1, {"phone": 8, "email": 6, "domain": 4, "person_name": 12})
     seeds = {(a, v) for a, v in db.q("SELECT attr, norm_value FROM seeds WHERE lead_id='W1'")}
     check(("email_domain", "examplepractice.test") in seeds and ("person_name", "jane testperson") in seeds and added >= 2,
@@ -229,14 +238,14 @@ def test_menu(tmp):
     check(saved["processes"] == 2 and saved["workers"] == 8 and saved["slow_workers"] == 4 and saved["browser_tabs"] == 6
           and saved["rounds"] == 2 and saved["low_priority"] is False, "menu answers become the run settings")
     check(saved["lead_filter"]["states"] == ["CT"] and saved["lead_filter"]["limit"] == 50, "menu: state and lead limit")
-    check(saved["sources"]["news_jobs"] is False and saved["sources"]["website"] is True, "menu: GDELT switched off, others untouched")
-    check(yaml.safe_load((HERE / "config.yaml").read_text(encoding="utf-8"))["sources"]["news_jobs"] is True, "config.yaml itself is not edited")
+    check(saved["sources"]["job_boards"] is False and saved["sources"]["website"] is True, "menu: source 12 switched off, others untouched")
+    check(yaml.safe_load((HERE / "config.yaml").read_text(encoding="utf-8"))["sources"]["job_boards"] is True, "config.yaml itself is not edited")
     os.environ["WF_NONINTERACTIVE"] = "1"
     try:
         _, cfg2 = menu.configure(base, tmp)
     finally:
         del os.environ["WF_NONINTERACTIVE"]
-    check(cfg2["processes"] == 2 and cfg2["sources"]["news_jobs"] is False, "no terminal: last saved settings are reused")
+    check(cfg2["processes"] == 2 and cfg2["sources"]["job_boards"] is False, "no terminal: last saved settings are reused")
 
 
 def test_priority_and_lists(tmp):

@@ -29,7 +29,7 @@ SOURCE_INFO = [  # key, what it does, time note shown in the menu
     ("parcels", "property owner / use code", ""),
     ("payer_fhir", "payer directories (Cigna, Optum, Humana)", "slow: ~1.5-2 h, runs beside the others"),
     ("domain_tools", "RDAP, DNS mail provider, crt.sh, Wayback", "slow: about {crt_h} h (crt.sh 5/min), runs beside the others"),
-    ("news_jobs", "GDELT news + job boards", "SLOW: about {gdelt_h} h for this lead count (1 request / 5 s)"),
+    ("job_boards", "job boards linked from the practice site", ""),
     ("email_patterns", "email format guesses (no network)", ""),
     ("twilio_cache", "line types from the cache (no network)", ""),
 ]
@@ -119,7 +119,7 @@ def describe(cfg, n_leads):
             f"  (states: {', '.join(cfg['lead_filter'].get('states') or []) or 'all'}, limit: {cfg['lead_filter'].get('limit') or 'none'})",
             f"  lead lists                {', '.join(L['name'] for L in cfg.get('input_lists') or [] if L.get('enabled', True)) or 'input_csv'}",
             f"  sources on                {len(on)} of {len(cfg['sources'])}"
-            + ("" if cfg["sources"].get("news_jobs") else "   (GDELT news/jobs OFF)")]
+]
 
 
 def configure(base, here: Path):
@@ -191,7 +191,7 @@ def configure(base, here: Path):
     print("\n-- Parallelism --")
     cfg["processes"] = ask_int("Parallel processes (shards, about one per CPU)", sug, 1, 16)
     cfg["workers"] = ask_int("Worker threads per process, fast lane", cfg["workers"], 1, 64)
-    cfg["slow_workers"] = ask_int("Worker threads per process, slow lane (GDELT, payer, crt.sh)", cfg.get("slow_workers", 8), 1, 32)
+    cfg["slow_workers"] = ask_int("Worker threads per process, slow lane (payer directories, crt.sh)", cfg.get("slow_workers", 8), 1, 32)
     cfg["browser_tabs"] = ask_int("Chromium tabs in total for JavaScript sites (about 0.3 GB each)", cfg.get("browser_tabs", 12), 1, 48)
     cfg["rounds"] = ask_int("Rounds (each round also searches what the last one found)", cfg["rounds"], 1, 5)
     desktop = sys.platform != "linux"
@@ -227,14 +227,13 @@ def configure(base, here: Path):
             n_leads = lead_count(cfg, here)
     except Exception:
         pass
-    gdelt_h = round(n_leads * 2.0 * 5 / 3600, 1) if n_leads else "?"   # about 2 GDELT queries per lead
     crt_h = round(n_leads * 0.22 * 12 / 3600, 1) if n_leads else "?"   # about 0.22 unverified domains per lead
 
     print("\n-- Sources --")
     while True:
         for i, (k, desc, note) in enumerate(SOURCE_INFO, 1):
             mark = "x" if cfg["sources"].get(k) else " "
-            print(f"  {i:>2} [{mark}] {k:<15} {desc}" + (f"   <- {note.format(gdelt_h=gdelt_h, crt_h=crt_h)}" if note else ""))
+            print(f"  {i:>2} [{mark}] {k:<15} {desc}" + (f"   <- {note.format(crt_h=crt_h)}" if note else ""))
         v = ask("Numbers to switch on/off (e.g. 12 or 10,11), Enter to continue", "")
         if not v:
             break
@@ -244,12 +243,6 @@ def configure(base, here: Path):
                 cfg["sources"][k] = not cfg["sources"].get(k)
             else:
                 print(f"  ignored '{tok}'")
-    if cfg["sources"].get("news_jobs"):
-        print(f"\nGDELT news/jobs is ON: about {gdelt_h} hours for {n_leads or 'all'} leads (one request per 5 s in total, "
-              "even with many processes). It runs beside the other sources, so the whole run takes about that long.")
-        if ask_yes("Turn GDELT news/jobs off to finish much sooner?", False):
-            cfg["sources"]["news_jobs"] = False
-
     print("\n-- Summary --")
     print("\n".join(describe(cfg, n_leads)))
     if not ask_yes("\nStart?", True):

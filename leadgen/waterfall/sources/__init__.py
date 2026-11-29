@@ -5,7 +5,7 @@ ORDER = [("website", "website", "Website"), ("nppes", "nppes", "Nppes"), ("cms_c
          ("overture", "overture", "Overture"), ("osm", "osm", "Osm"), ("ct_registry", "ct_registry", "CtRegistry"),
          ("ct_principals", "ct_principals", "CtPrincipals"), ("ct_licenses", "ct_licenses", "CtLicenses"),
          ("parcels", "parcels", "Parcels"), ("payer_fhir", "payer_fhir", "PayerFhir"),
-         ("domain_tools", "domain_tools", "DomainTools"), ("news_jobs", "news_jobs", "NewsJobs"),
+         ("domain_tools", "domain_tools", "DomainTools"), ("job_boards", "job_boards", "JobBoards"),
          ("email_patterns", "email_patterns", "EmailPatterns"), ("twilio_cache", "twilio_cache", "TwilioCache")]
 
 

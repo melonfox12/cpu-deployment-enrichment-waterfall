@@ -52,8 +52,6 @@ rate_limits_seconds_per_host:   # minimum gap between requests to one host
   crt.sh: 12.0                  # <= 5 per minute
   web.archive.org: 3.0          # <= 20 per minute
   nominatim.openstreetmap.org: 1.0
-  api.gdeltproject.org: 5.0     # GDELT asks for <= 1 request per 5 s
-  news.google.com: 2.0
   data.ct.gov: 0.3
   data.cms.gov: 0.3
   fhir.cigna.com: 1.0
@@ -63,7 +61,6 @@ rate_limits_seconds_per_host:   # minimum gap between requests to one host
 slow_sources:                   # run in their own lane so strict per-host limits never hold up the other sources
   - payer_fhir
   - domain_tools
-  - news_jobs
 sources:                        # priority order; false = off
   website: true
   nppes: true
@@ -76,7 +73,7 @@ sources:                        # priority order; false = off
   parcels: true
   payer_fhir: true
   domain_tools: true
-  news_jobs: true
+  job_boards: true              # Greenhouse/Lever boards linked from the practice site (GDELT news removed)
   email_patterns: true
   twilio_cache: true
 first_run_caps:                 # owner-agreed limits for the first run

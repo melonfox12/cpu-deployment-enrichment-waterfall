@@ -4,7 +4,7 @@ seed (round 0) -> rounds 1..N: every applicable source x every seed value -> exp
 
 Parallelism (see DEPLOY.md):
   * one process: `workers` threads walk the leads (fast lane); sources listed in `slow_sources` (strict per-host
-    limits: GDELT, crt.sh, Wayback, payer directories) run in a second lane at the same time, so they never hold up
+    limits: crt.sh, Wayback, payer directories) run in a second lane at the same time, so they never hold up
     the fast sources.
   * several processes: `python run_parallel.py` starts N copies of this file with WF_SHARD=i/N. Each copy takes the
     leads whose crc32(lead_id) % N == i. All copies share one SQLite file (WAL) and one response cache, and every
@@ -110,7 +110,7 @@ def run_lead(ctx, srcs, lead_id, rnd, state, group="medical"):
 def run_lane(ctx, srcs, leads, rnd, workers, label, every, events, wait_for_fast=False):
     """Rolling pool over all leads (no batch barrier: a slow lead no longer idles the other workers).
     events[lead_id] is set when the fast lane has finished that lead; the slow lane waits for it, because some slow
-    sources read what the fast ones found (news_jobs uses the job-board links the website crawl saw)."""
+    sources may read what the fast ones found."""
     if not srcs or not leads:
         return
     t0, finished = time.time(), 0

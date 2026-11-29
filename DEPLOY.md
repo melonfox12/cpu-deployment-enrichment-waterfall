@@ -21,10 +21,10 @@ This folder is a copy. The originals were not moved or changed.
 - `python run_parallel.py` starts `processes` copies (config.yaml, default 4) of `run_waterfall.py`. Each takes a fixed share of the
   leads (`crc32(lead_id) % N`), and all of them share one SQLite file (WAL mode) and one response cache.
 - Inside each process, `workers` threads (default 16) go through the leads. Sources with strict per-host limits
-  (`slow_sources`: payer directories, GDELT/job boards, crt.sh/Wayback/RDAP) run in a **second lane at the same time**, so they
+  (`slow_sources`: payer directories, crt.sh/Wayback/RDAP) run in a **second lane at the same time**, so they
   never hold up the website crawl or the local sources.
 - **Rate limits are shared, not multiplied:** every per-host delay in `config.yaml` is multiplied by the number of processes, so
-  four shards together still send GDELT at most one request per 5 s, crt.sh at most five per minute, and so on.
+  four shards together still send crt.sh at most five requests per minute, Wayback at most 20, and so on.
 - Playwright: `browser_tabs` (12) is split across the shards (3 tabs each for 4 shards).
 - Settings are chosen in the start-up menu below, so nothing needs editing before a run.
 - **One run covers both lead lists in priority order.** Leads are handed to the workers highest-priority industry first, in every
@@ -42,11 +42,11 @@ CPU is not the bottleneck; the polite per-host limits are.
 | NPPES (medical leads only) | about 5,600 | 0.3 s | about 30 min |
 | Payer directories (medical leads only; 2,832 have an NPI or phone) | about 2 requests per lead per host | 1 s per host | about 1.5 to 2 hours (own lane) |
 | crt.sh + Wayback (1,024 unverified lead-domains) | 1,024 each | 12 s / 3 s | **about 3.5 hours (own lane)** |
-| **GDELT news (business names, aliases, decision makers)** | **about 9,500** | **1 request per 5 s, all shards together** | **about 13 hours (own lane)** |
 
-Figures are for both lists (4,728 leads), estimated from the input, not measured. GDELT is the long pole: with it on, the whole run takes about 13 to 14 hours.
-With GDELT off it takes about 3.5 to 4 hours (crt.sh is then the slowest lane; switch `domain_tools` off too for about 2 hours). To turn GDELT off, switch GDELT news/jobs off in the menu (or set `news_jobs: false` in `config.yaml`) (you lose news signals, and the job-board check
-that uses links found on practice sites). Rounds 2 and 3 add only the new seeds that round 1 produced.
+Figures are for both lists (4,728 leads), estimated from the input, not measured. The whole run takes about 3.5 to 4 hours;
+crt.sh (5 lookups a minute) is the slowest lane. Switch `domain_tools` off in the menu for about 2 hours (you lose domain age,
+certificate and mail-provider signals). GDELT news was removed as a source. Rounds 2 and 3 add only the new seeds that
+round 1 produced.
 
 ## Run it on your own Windows PC instead (no droplet)
 
@@ -117,7 +117,7 @@ tail -n 3 logs/run_*shard*.log
    **enrichment order**: industries are processed from highest to lowest priority (`industry_priority` in `config.yaml`:
    dental, urgent care, surgery, imaging, PT, specialists, primary care, the other medical types, then child care, law,
    property management, insurance, accounting, veterinary, pet care, fitness). You can type a different order.
-5. **Sources:** a numbered list to switch on or off, with the time cost shown. GDELT news/jobs gets its own question with an hour estimate for your lead count.
+5. **Sources:** a numbered list to switch on or off, with the time cost shown.
 6. A summary, then **Start?**
 
 Defaults come from `config.yaml`, which the menu never edits. The answers are saved to `data/run_config.yaml` (this run) and
